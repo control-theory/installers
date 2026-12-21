@@ -433,55 +433,60 @@ docker_install() {
   # Capture hostname for container
   HOST_NAME=$(hostname)
 
-  # Build docker run command with optional CLUSTER_NAME
+  # Build the docker run arguments, with optional CLUSTER_NAME.
   # setting K8S_NODE_NAME temp fix.
-  DOCKER_CMD="docker run -d \
-    --name $CONTAINER_NAME \
-    --hostname "aigent-docker" \
-    --restart unless-stopped \
-    --privileged \
-    -v $(printf '%q' "$DATA_DIR"):/data \
-    -v /var/run/docker.sock:/var/run/docker.sock \
-    -v /var/lib/docker/containers:/var/lib/docker/containers:ro \
-    -v /var/log:/var/log \
-    -e ADMISSION_TOKEN=$DOCKER_ADMISSION_TOKEN \
-    -e CT_ORG_API_ENDPOINT=$ORG_API_ENDPOINT \
-    -e CT_ORG_DNS_ID=$ORG_ID \
-    -e DEPLOYMENT_ENV=$DEPLOYMENT_ENV \
-    -e K8S_NODE_NAME=$HOST_NAME \
-    -e HOST_NAME=$HOST_NAME \
-    -e SOURCE_TYPE=docker"
+  # An array, run without eval: each value is one argument, as it is, so a
+  # cluster name or environment that holds a space or a shell character
+  # reaches the container unchanged and never runs.
+  local docker_args=(run -d
+    --name "$CONTAINER_NAME"
+    --hostname aigent-docker
+    --restart unless-stopped
+    --privileged
+    -v "$DATA_DIR:/data"
+    -v /var/run/docker.sock:/var/run/docker.sock
+    -v /var/lib/docker/containers:/var/lib/docker/containers:ro
+    -v /var/log:/var/log
+    -e "ADMISSION_TOKEN=$DOCKER_ADMISSION_TOKEN"
+    -e "CT_ORG_API_ENDPOINT=$ORG_API_ENDPOINT"
+    -e "CT_ORG_DNS_ID=$ORG_ID"
+    -e "DEPLOYMENT_ENV=$DEPLOYMENT_ENV"
+    -e "K8S_NODE_NAME=$HOST_NAME"
+    -e "HOST_NAME=$HOST_NAME"
+    -e SOURCE_TYPE=docker
+  )
 
   # Default cluster name to "docker" for docker platform
   if [ -z "$CLUSTER_NAME" ]; then
     CLUSTER_NAME="docker"
   fi
-  DOCKER_CMD="$DOCKER_CMD -e CLUSTER_NAME=$CLUSTER_NAME"
+  docker_args+=(-e "CLUSTER_NAME=$CLUSTER_NAME")
 
   # Pass source ID when provided (source-backed install)
   if [ -n "$SOURCE_ID" ]; then
-    DOCKER_CMD="$DOCKER_CMD -e SOURCE_ID=$SOURCE_ID"
+    docker_args+=(-e "SOURCE_ID=$SOURCE_ID")
   fi
 
   AGENT_BASE_ID="docker-${ORG_ID}"
   if [ -n "$SOURCE_ID" ]; then
     AGENT_BASE_ID="docker-${ORG_ID}-${SOURCE_ID}"
   fi
-  DOCKER_CMD="$DOCKER_CMD -e AGENT_BASE_ID=$AGENT_BASE_ID"
+  docker_args+=(-e "AGENT_BASE_ID=$AGENT_BASE_ID")
 
-  DOCKER_CMD="$DOCKER_CMD \
-    -p 4317:1757 \
-    -p 4318:1758 \
-    ${DOCKER_IMAGE}:${DOCKER_IMAGE_TAG} \
-    --role aigent:docker"
+  docker_args+=(
+    -p 4317:1757
+    -p 4318:1758
+    "${DOCKER_IMAGE}:${DOCKER_IMAGE_TAG}"
+    --role aigent:docker
+  )
 
   # If the container is created but can't start (a host port is taken, for
   # one), remove it so the install can simply be run again.
   local run_ok=true
   if [ "$DEBUG" = "true" ]; then
-    eval "$DOCKER_CMD" || run_ok=false
+    docker "${docker_args[@]}" || run_ok=false
   else
-    eval "$DOCKER_CMD" > /dev/null || run_ok=false
+    docker "${docker_args[@]}" > /dev/null || run_ok=false
   fi
   if [ "$run_ok" != "true" ]; then
     docker rm -f "$CONTAINER_NAME" > /dev/null 2>&1 || true

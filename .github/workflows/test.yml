@@ -43,3 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           shellcheck --severity=error scripts/*.sh
+
+      # Not under scripts/: deploy.yml publishes every file there.
+      - name: Docker install passes each value as one argument
+        run: bash tests/docker-install-args.sh
