@@ -23,7 +23,7 @@ ORG_API_ENDPOINT=""
 DATA_ENDPOINT=""
 DATA_TLS=""
 DOCKER_IMAGE="controltheory/aigent"
-DOCKER_IMAGE_TAG="v1.4.19"
+DOCKER_IMAGE_TAG="v1.4.20"
 
 # Defaults
 OPERATION="install"
